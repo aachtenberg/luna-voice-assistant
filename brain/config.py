@@ -51,8 +51,11 @@ MQTT_PORT = int(os.getenv("MQTT_PORT", "1883"))
 TIMESCALEDB_HOST = os.getenv("TIMESCALEDB_HOST", "timescaledb.data.svc.cluster.local")
 TIMESCALEDB_PORT = int(os.getenv("TIMESCALEDB_PORT", "5432"))
 TIMESCALEDB_DATABASE = os.getenv("TIMESCALEDB_DATABASE", "sensors")
-TIMESCALEDB_USER = os.getenv("TIMESCALEDB_USER", "telegraf")
-TIMESCALEDB_PASSWORD = os.getenv("TIMESCALEDB_PASSWORD", "7OMyGmIG/5Ech8PYfvg1vykYffuaHNol")
+# luna_ro is read-only. The sensor tool runs SQL a model wrote.
+TIMESCALEDB_USER = os.getenv("TIMESCALEDB_USER", "luna_ro")
+# No default, on purpose: this repo is public. In the cluster it comes from
+# luna-brain-secrets; unset, the sensor tool says so and makes no connection.
+TIMESCALEDB_PASSWORD = os.getenv("TIMESCALEDB_PASSWORD", "")
 
 PROMETHEUS_URL = os.getenv("PROMETHEUS_URL", "http://192.168.0.167:9090")
 SEARXNG_URL = os.getenv("SEARXNG_URL", "http://192.168.0.198:8089")

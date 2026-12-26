@@ -6,6 +6,11 @@ from config import TIMESCALEDB_HOST, TIMESCALEDB_PORT, TIMESCALEDB_DATABASE, TIM
 def query_timescaledb(sql: str) -> str:
     """Query TimescaleDB using SQL."""
     print(f"[TimescaleDB] Query: {sql}")
+    if not TIMESCALEDB_PASSWORD:
+        # There is no default password (config.py). Say what is missing rather
+        # than let the server report a failed login.
+        tracing.mark_error("ConfigError")
+        return "TimescaleDB error: TIMESCALEDB_PASSWORD is not set."
     try:
         conn = psycopg2.connect(
             host=TIMESCALEDB_HOST,

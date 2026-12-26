@@ -76,8 +76,9 @@ luna-voice-assistant/
 | Ollama | aa-ubuntu-01, port 11435 | All LLM inference (gemma4:12b), Groq as fallback |
 
 The old bare-metal TimescaleDB (192.168.0.146:5433) is retired; sensor data
-lives in the k3s `timescaledb` StatefulSet (`timescaledb.data.svc.cluster.local:5432`,
-db `sensors`, user `telegraf`).
+lives in the k3s `timescale-pg` cluster (`timescaledb.data.svc.cluster.local:5432`,
+db `sensors`). The brain logs in as `luna_ro`: read-only, 30 s per statement,
+five connections. The role is declared in homelab-infra's `timescale-pg.yml`.
 
 ## Commands
 
@@ -312,12 +313,15 @@ Both services use `.env` files (not committed, see `.env.example`):
 **brain** — configured via k3s deployment env vars (see `kubectl get deploy luna-brain -n apps -o yaml`):
 - LLM_PROVIDER, OLLAMA_URL, OLLAMA_MODEL
 - TIMESCALEDB_HOST, TIMESCALEDB_PORT, TIMESCALEDB_DATABASE, TIMESCALEDB_USER, TIMESCALEDB_PASSWORD
+  (the password has no default; unset, the sensor tool says so and makes no connection)
 - SEARXNG_URL (cluster-internal: `searxng.ai.svc.cluster.local`)
 - MQTT_BROKER (cluster-internal: `mosquitto.iot.svc.cluster.local`)
 - LOCATION_CITY, LOCATION_REGION, LOCATION_COUNTRY, LOCATION_TIMEZONE, LOCATION_LAT, LOCATION_LON
 - OTEL_EXPORTER_OTLP_ENDPOINT, OTEL_RESOURCE_ATTRIBUTES (see Tracing)
 - PROBE_INTERVAL_SECONDS, PROBE_SEARCH_INTERVAL_SECONDS, PROBE_OLLAMA_HELLO (see Health probes)
-- Secrets via k8s Secret `luna-brain-secrets`
+- Secrets via k8s Secret `luna-brain-secrets`. This repo is public, so a secret
+  never gets a default in `config.py`: `brain/tests/test_no_secret_defaults.py`
+  fails when one does.
 
 These env vars are **startup defaults**. The provider/model routing fields
 (`LLM_PROVIDER`, `OLLAMA_URL`, `OLLAMA_MODEL`, `OLLAMA_AUTO_MODEL`,
