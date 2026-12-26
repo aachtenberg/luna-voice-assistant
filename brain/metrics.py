@@ -75,6 +75,13 @@ PROBE_LAST_RUN = Gauge(
     ['check']
 )
 
+# Spoken alerts (see alerts.py)
+ALERTS_SPOKEN = Counter(
+    'brain_alerts_spoken_total',
+    'Alerts from Alertmanager, by what became of them: spoken, failed (broker unreachable) or left_out (over the per-call limit)',
+    ['result']
+)
+
 # Current state
 CURRENT_PROVIDER = Gauge(
     'brain_current_provider',

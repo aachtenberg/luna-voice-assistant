@@ -4,7 +4,7 @@ import json
 import time
 import threading
 from typing import Optional
-from fastapi import FastAPI, Response, HTTPException
+from fastapi import Body, FastAPI, Response, HTTPException
 from fastapi.responses import StreamingResponse, HTMLResponse
 from pydantic import BaseModel
 from starlette.concurrency import iterate_in_threadpool
@@ -19,10 +19,11 @@ from config import (
 )
 from runtime_config import load_override, save_override, clear_override
 from metrics import (
-    REQUESTS_TOTAL, REQUEST_DURATION, CURRENT_PROVIDER,
+    REQUESTS_TOTAL, REQUEST_DURATION, CURRENT_PROVIDER, ALERTS_SPOKEN,
     get_metrics, get_content_type
 )
 from logging_config import setup_logging
+import alerts
 import probes
 import tracing
 
@@ -280,6 +281,37 @@ def health():
 def metrics():
     """Prometheus metrics endpoint."""
     return Response(content=get_metrics(), media_type=get_content_type())
+
+
+# ---------------------------------------------------------------------------
+# Spoken alerts: Alertmanager's webhook lands here (see alerts.py).
+# ---------------------------------------------------------------------------
+
+@app.post("/alerts")
+def speak_alerts(payload: dict = Body(...)):
+    """Say each firing alert in an Alertmanager webhook call out loud."""
+    lines, left_out = alerts.spoken_lines(payload)
+    if left_out:
+        ALERTS_SPOKEN.labels(result="left_out").inc(left_out)
+        log.warning(
+            f"{left_out} alerts not spoken: more than {alerts.MAX_SPOKEN_PER_POST} in one call",
+            extra={"event": "alerts_left_out", "left_out": left_out},
+        )
+    try:
+        alerts.announce(lines)
+    except Exception as e:
+        # 503, so that Alertmanager retries and counts a failed notification:
+        # an unreachable broker must not look like an alert that was spoken.
+        ALERTS_SPOKEN.labels(result="failed").inc(len(lines))
+        log.error(
+            f"Could not hand {len(lines)} alert(s) to the voice service: {e}",
+            extra={"event": "alert_speak_failed"},
+        )
+        raise HTTPException(status_code=503, detail="MQTT broker unreachable")
+    ALERTS_SPOKEN.labels(result="spoken").inc(len(lines))
+    for line in lines:
+        log.info(f"Speaking alert: {line}", extra={"event": "alert_spoken"})
+    return {"spoken": len(lines), "left_out": left_out}
 
 
 # ---------------------------------------------------------------------------

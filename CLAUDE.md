@@ -23,7 +23,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ```
 luna-voice-assistant/
 ├── brain/                    # FastAPI service (runs in k3s, calls remote services)
-│   ├── main.py              # /ask and /ask/stream endpoints
+│   ├── main.py              # /ask and /ask/stream endpoints, /alerts
+│   ├── alerts.py            # Spoken alerts: Alertmanager webhook to a sentence on MQTT
 │   ├── prompts.py           # System prompt + tool definitions
 │   ├── config.py            # Environment-based configuration
 │   ├── probes.py            # Health probes that spend no credits
@@ -256,6 +257,27 @@ row is at the top of the *Luna — Traces* board in Grafana.
 
 **Rules**: never send a prompt to a paid provider from a probe, and never go through
 `/ask`, which writes to the one history every conversation shares.
+
+## Spoken alerts
+
+Alertmanager can have Luna say an alert out loud. It posts its webhook to
+`POST /alerts`, `brain/alerts.py` publishes one sentence per firing alert to
+`voice-assistant/timer`, and the voice service chimes and says it three times,
+as it does for a timer. Nothing on the voice host changes, and Stop cuts it.
+
+- **What she says**: the alert's `spoken` annotation, written for the ear.
+  Without one, `summary`.
+- **Which alerts**: Alertmanager's decision, not Luna's. homelab-infra's
+  `alertmanager.yml` routes alerts labelled `voice: luna` here.
+- **Only firing alerts**, at most three per call. The rest are counted in
+  `brain_alerts_spoken_total{result="left_out"}`.
+- **Broker unreachable**: 503, so Alertmanager retries and counts a failed
+  notification.
+- **No auth**, like the rest of the brain: cluster and LAN only.
+
+Tests: `cd brain && python3 -m unittest discover -s tests -v`. Standard library
+only, and `.github/workflows/test-luna-brain.yml` runs them on every PR that
+touches `brain/`.
 
 ## USB Audio Setup (Anker PowerConf S330)
 

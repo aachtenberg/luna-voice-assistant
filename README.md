@@ -12,6 +12,7 @@ Self-hosted voice assistant replacing Alexa with local/cloud LLMs, smart home co
 - **Smart home control** - Kasa switches and bulbs
 - **Tools** - Web search (SearXNG), weather (Open-Meteo), sensor data (TimescaleDB), timers
 - **Follow-up conversations** - Listens after asking questions without wake word
+- **Spoken alerts** - Prometheus Alertmanager can have Luna say an alert out loud
 - **Observability** - Prometheus metrics, structured JSON logging
 
 ## Architecture
@@ -299,6 +300,47 @@ Say "Hey Luna" followed by your command:
 ### Follow-up Conversations
 When Luna asks a question (response ends with "?"), she listens for your answer without needing the wake word again.
 
+### Spoken alerts
+
+Luna can say a Prometheus alert out loud, with the chimes and three repeats she uses for a timer. Alertmanager posts its webhook to the brain, and the brain hands one sentence per firing alert to the voice service over MQTT.
+
+Point an Alertmanager receiver at the brain and route the alerts you want heard to it:
+
+```yaml
+route:
+  routes:
+    - matchers: ['voice="luna"']
+      receiver: luna-voice
+      continue: true          # still reaches your other receivers
+
+receivers:
+  - name: luna-voice
+    webhook_configs:
+      - url: http://<brain-host>:8000/alerts
+        send_resolved: false
+```
+
+She says the alert's `spoken` annotation, so write it for the ear. Without one she reads `summary`.
+
+```yaml
+- alert: HotTubTemperatureLow
+  expr: hot_tub_celsius < 35
+  for: 30m
+  labels:
+    voice: luna
+  annotations:
+    spoken: "The hot tub is cold. Check the breaker."
+```
+
+Only firing alerts are spoken, and at most three per webhook call, so an alert storm does not become ten minutes of speech. If the MQTT broker is unreachable the brain answers 503 and Alertmanager retries. The endpoint has no authentication, like the rest of the brain: keep it off the public internet.
+
+Try it without Alertmanager:
+
+```bash
+curl -X POST http://<brain-host>:8000/alerts -H "Content-Type: application/json" \
+  -d '{"alerts":[{"status":"firing","labels":{"alertname":"Test"},"annotations":{"spoken":"This is a test alert."}}]}'
+```
+
 ### Switching the LLM backend at runtime
 
 The `LLM_PROVIDER` / `*_MODEL` env vars are the **startup defaults**. You can
@@ -397,6 +439,7 @@ asyncio.run(test())
 **Key metrics:**
 - `brain_request_duration_seconds` - LLM response time
 - `brain_tool_calls_total{tool_name}` - Tool usage
+- `brain_alerts_spoken_total{result}` - Alerts spoken, failed (broker unreachable) or left out (over the per-call limit)
 - `voice_wakeword_detections_total` - Wake word triggers
 - `voice_conversation_duration_seconds` - End-to-end latency
 - `voice_listening` - Current voice loop state (1=listening, 0=processing)
@@ -426,7 +469,8 @@ To add Tuya devices, you need to extract local keys via Tuya IoT platform - not 
 ├── .github/workflows/
 │   └── build-luna-brain.yml # CI: build arm64 image → GHCR → bump deploy repo
 ├── brain/                    # FastAPI LLM service
-│   ├── main.py              # API endpoints (/ask, /ask/stream, /admin/provider)
+│   ├── main.py              # API endpoints (/ask, /ask/stream, /alerts, /admin/provider)
+│   ├── alerts.py            # Spoken alerts: Alertmanager webhook to a sentence on MQTT
 │   ├── config.py            # Env-based startup config
 │   ├── runtime_config.py    # Persisted runtime LLM override (load/save/clear)
 │   ├── llm/                 # LLM provider implementations
