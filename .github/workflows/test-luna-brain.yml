@@ -1,0 +1,35 @@
+name: Test luna-brain
+
+# The brain's tests, on every PR that touches brain/ and on main. They use the
+# standard library only, so there is nothing to install.
+#
+# Public repo: GitHub-hosted runner.
+
+on:
+  pull_request:
+    paths:
+      - 'brain/**'
+      - '.github/workflows/test-luna-brain.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'brain/**'
+      - '.github/workflows/test-luna-brain.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'   # the version in brain/Dockerfile
+
+      - name: Unit tests
+        working-directory: brain
+        run: python3 -m unittest discover -s tests -v
